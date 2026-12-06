@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Urbano Sándwich - Pedidos Online</title>
+  <style>
+    :root {
+      --primario: #d97706;
+      --oscuro: #1c1917;
+      --tarjeta: #292524;
+      --texto: #f5f5f4;
+      --verde-wa: #25D366;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: var(--oscuro);
+      color: var(--texto);
+      margin: 0;
+      padding: 0 0 100px 0;
+    }
+    header {
+      background-color: #0c0a09;
+      padding: 20px;
+      text-align: center;
+      border-bottom: 2px solid var(--primario);
+    }
+    header h1 { margin: 0; font-size: 1.8rem; letter-spacing: 1px; }
+    header p { margin: 5px 0 0; color: #a8a29e; font-size: 0.9rem; }
+    .contenedor { max-width: 600px; margin: 20px auto; padding: 0 15px; }
+    .producto {
+      background-color: var(--tarjeta);
+      border-radius: 10px;
+      padding: 15px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .info h3 { margin: 0 0 5px 0; font-size: 1.1rem; }
+    .info p { margin: 0 0 8px 0; font-size: 0.85rem; color: #d6d3d1; }
+    .precio { font-weight: bold; color: var(--primario); font-size: 1.1rem; }
+    .controles { display: flex; align-items: center; gap: 10px; }
+    button {
+      background-color: var(--primario);
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 1rem;
+    }
+    .datos-cliente {
+      background-color: var(--tarjeta);
+      padding: 15px;
+      border-radius: 10px;
+      margin-top: 20px;
+    }
+    .datos-cliente input {
+      width: 100%;
+      padding: 10px;
+      margin-top: 8px;
+      border-radius: 6px;
+      border: 1px solid #44403c;
+      background: #1c1917;
+      color: white;
+      box-sizing: border-box;
+    }
+    .barra-carrito {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background-color: #0c0a09;
+      padding: 15px 20px;
+      border-top: 2px solid var(--primario);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .btn-whatsapp {
+      background-color: var(--verde-wa);
+      color: #000;
+      padding: 12px 20px;
+      font-size: 1rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🔥 URBANO SÁNDWICH</h1>
+  <p>Carnes ahumadas, pan artesanal y papas crocantes</p>
+</header>
+
+<div class="contenedor">
+  <div id="lista-productos"><p style="text-align:center;">Cargando menú...</p></div>
+
+  <div class="datos-cliente">
+    <strong>Datos para el envío o retiro:</strong>
+    <input type="text" id="cliente-nombre" placeholder="Tu nombre">
+    <input type="text" id="cliente-direccion" placeholder="Dirección (o escribí 'Retiro en local')">
+  </div>
+</div>
+
+<div class="barra-carrito">
+  <div>
+    <div style="font-size: 0.85rem; color: #a8a29e;">Total del pedido:</div>
+    <div style="font-size: 1.3rem; font-weight: bold;" id="total-precio">$0</div>
+  </div>
+  <button class="btn-whatsapp" onclick="enviarWhatsApp()">Pedir por WhatsApp</button>
+</div>
+
+<script>
+  // ==========================================
+  // CONFIGURACIÓN DE TU NEGOCIO
+  // ==========================================
+  const TELEFONO_WHATSAPP = "5491138753842";
+  const URL_GOOGLE_SHEETS_CSV = "PEGAR_AQUI_TU_LINK_CSV_DE_GOOGLE_SHEETS";
+
+  let MENU = [];
+  let carrito = {};
+
+  async function cargarMenuDesdeSheets() {
+    try {
+      const respuesta = await fetch(URL_GOOGLE_SHEETS_CSV);
+      const textoCSV = await respuesta.text();
+      const filas = textoCSV.split("\n").slice(1); // Ignora la fila de títulos
+
+      MENU = filas.map(fila => {
+        // Separa columnas respetando comas dentro de textos
+        const cols = fila.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+        if (cols.length < 5) return null;
+        return {
+          id: cols[0].replace(/"/g, '').trim(),
+          nombre: cols[1].replace(/"/g, '').trim(),
+          descripcion: cols[2].replace(/"/g, '').trim(),
+          precio: parseFloat(cols[3].replace(/"/g, '').trim()),
+          disponible: cols[4].replace(/"/g, '').trim().toUpperCase()
+        };
+      }).filter(p => p && p.disponible === "SI" && !isNaN(p.precio));
+
+      renderMenu();
+    } catch (error) {
+      document.getElementById("lista-productos").innerHTML = 
+        "<p style='color:#ef4444; text-align:center;'>Error al cargar el menú. Revisá el link de Google Sheets.</p>";
+    }
+  }
+
+  function renderMenu() {
+    const contenedor = document.getElementById("lista-productos");
+    contenedor.innerHTML = "";
+    MENU.forEach(prod => {
+      const cantidad = carrito[prod.id] || 0;
+      contenedor.innerHTML += `
+        <div class="producto">
+          <div class="info">
+            <h3>${prod.nombre}</h3>
+            <p>${prod.descripcion}</p>
+            <div class="precio">$${prod.precio.toLocaleString('es-AR')}</div>
+          </div>
+          <div class="controles">
+            ${cantidad > 0 ? `<button onclick="cambiarCantidad('${prod.id}', -1)">-</button>` : ''}
+            ${cantidad > 0 ? `<span>${cantidad}</span>` : ''}
+            <button onclick="cambiarCantidad('${prod.id}', 1)">+</button>
+          </div>
+        </div>
+      `;
+    });
+    actualizarTotal();
+  }
+
+  function cambiarCantidad(id, delta) {
+    carrito[id] = (carrito[id] || 0) + delta;
+    if (carrito[id] <= 0) delete carrito[id];
+    renderMenu();
+  }
+
+  function actualizarTotal() {
+    let total = 0;
+    for (let id in carrito) {
+      const prod = MENU.find(p => p.id == id);
+      if (prod) total += prod.precio * carrito[id];
+    }
+    document.getElementById("total-precio").innerText = "$" + total.toLocaleString('es-AR');
+  }
+
+  function enviarWhatsApp() {
+    const nombre = document.getElementById("cliente-nombre").value.trim();
+    const direccion = document.getElementById("cliente-direccion").value.trim();
+
+    if (Object.keys(carrito).length === 0) {
+      alert("Agregá al menos un producto al pedido.");
+      return;
+    }
+    if (!nombre || !direccion) {
+      alert("Por favor completá tu nombre y dirección.");
+      return;
+    }
+
+    let texto = `¡Hola *Urbano Sándwich*! Quiero hacer un pedido:\n\n`;
+    let total = 0;
+
+    for (let id in carrito) {
+      const prod = MENU.find(p => p.id == id);
+      const subtotal = prod.precio * carrito[id];
+      total += subtotal;
+      texto += `▪ ${carrito[id]}x ${prod.nombre} ($${subtotal.toLocaleString('es-AR')})\n`;
+    }
+
+    texto += `\n*Total: $${total.toLocaleString('es-AR')}*\n`;
+    texto += `👤 *Cliente:* ${nombre}\n`;
+    texto += `📍 *Entrega:* ${direccion}`;
+
+    const url = `https://wa.me{TELEFONO_WHATSAPP}?text=${encodeURIComponent(texto)}`;
+    window.open(url, "_blank");
+  }
+
+  cargarMenuDesdeSheets();
+</script>
+
+</body>
+</html>
